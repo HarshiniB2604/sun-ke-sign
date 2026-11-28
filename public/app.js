@@ -364,7 +364,9 @@
     if (!kind) { q.hidden = true; return; }
     const opts = kind === 'yesno'
       ? [['yes', 'हाँ', 'Haan', 'haan'], ['no', 'नहीं', 'Nahi', 'nahi']]
-      : [['unit', 'हर महीने', 'Per month', 'har mahine'], ['unit', 'साल का', 'Per year', 'saal ka']];
+      : kind === 'skip'
+        ? [['skip', 'पता नहीं · आगे बढ़ें', 'Agent did not say · Skip', 'pata nahi']]
+        : [['unit', 'हर महीने', 'Per month', 'har mahine'], ['unit', 'साल का', 'Per year', 'saal ka']];
     for (const [cls, hi, en, value] of opts) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -390,13 +392,16 @@
       ['गिरवी · Collateral', f.collateral ? COLL[f.collateral] : null],
       ['गारंटर · Guarantor', f.guarantor == null ? null : f.guarantor ? 'चाहिए' : 'नहीं चाहिए'],
     ];
+    const nm = Array.isArray(f.notMentioned) ? f.notMentioned : [];
+    const NM_KEYS = { 1: 'rate', 2: 'emi', 3: 'tenureMonths' }; // item index → field
     $('promiseFields').innerHTML = '';
-    for (const [k, v] of items) {
+    for (const [i, [k, v]] of items.entries()) {
       const d = document.createElement('div');
       d.className = 'field' + (v == null ? ' missing' : '');
+      d.dataset.notSaid = nm.includes(NM_KEYS[i]) ? '1' : '';
       d.innerHTML = `<div class="k"></div><div class="v"></div>`;
       d.querySelector('.k').textContent = k;
-      d.querySelector('.v').textContent = v == null ? 'नहीं बताया' : v;
+      d.querySelector('.v').textContent = v != null ? v : d.dataset.notSaid ? 'एजेंट ने नहीं बताया' : 'नहीं बताया';
       $('promiseFields').appendChild(d);
     }
     $('promiseCard').hidden = false;
@@ -446,7 +451,7 @@
         </div>`;
       d.querySelector('.row-label').innerHTML = `${r.label.hi}<small></small>`;
       d.querySelector('.row-label small').textContent = r.label.roman;
-      d.querySelector('.badge').textContent = BADGE[r.status];
+      d.querySelector('.badge').textContent = r.badge ? r.badge.hi : BADGE[r.status];
       const p = d.querySelector('.p');
       const q = d.querySelector('.q');
       p.textContent = r.promise || '—';
@@ -511,13 +516,30 @@
   }
 
   // ---------------------------------------------------------------- Flow
-  async function parse(text, mode, current) {
+  async function parse(text, mode, current, field) {
     micState('thinking');
-    try { return await api('/api/parse', { text, mode, current }); } finally { micState(null); }
+    try { return await api('/api/parse', { text, mode, current, field }); } finally { micState(null); }
   }
 
   function askUnitMsg(rate) {
     return { hi: `${pct(rate)} प्रतिशत ब्याज — हर महीने का या साल का?`, roman: `${pct(rate)}% byaaj — har mahine ya saal ka?` };
+  }
+
+  // Follow-up questions for missing interest / instalment / duration (public/followups.js).
+  async function askFollowUps() {
+    const out = await window.SKSFollowUps.askFollowUps(S.promise, {
+      messages: M(),
+      speak,
+      ask: () => waitForAnswer({ quick: 'skip' }),
+      parse: async (text, field, fields) => {
+        const r = await parse(text, 'followup', fields, field);
+        S.promise = r.fields;
+        renderPromise();
+        return r;
+      },
+    });
+    S.promise = out.fields;
+    return out.last;
   }
 
   async function confirmPromise(r) {
@@ -572,6 +594,8 @@
       }
       S.promise = r.fields;
       renderPromise();
+      const f = await askFollowUps();
+      if (f) r = f; // latest readback / unit status
       await confirmPromise(r);
       showDocStep();
     } catch (e) {

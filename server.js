@@ -6,7 +6,7 @@ const path = require('path');
 const express = require('express');
 const multer = require('multer');
 
-const { parsePromise, applyCorrection, applyUnit, classifyYesNo } = require('./src/parse');
+const { parsePromise, applyCorrection, applyUnit, classifyYesNo, parseFollowup, withNotMentioned } = require('./src/parse');
 const { readback, M } = require('./src/speech');
 const { analyze } = require('./src/compare');
 const { DEMO_PAPER, DEMO_PROMISE_TEXT, DEMO_IMAGE_URL } = require('./src/demo');
@@ -43,11 +43,15 @@ app.get('/api/demo', (_req, res) => {
 
 // Parse what the user said. mode: promise | unit | confirm
 app.post('/api/parse', (req, res) => {
-  const { text = '', mode = 'promise', current = null } = req.body || {};
+  const { text = '', mode = 'promise', current = null, field = null } = req.body || {};
   let fields;
   let answer = null;
   let changed = [];
-  if (mode === 'unit') {
+  let skipped = false;
+  let understood = null;
+  if (mode === 'followup') {
+    ({ fields, skipped, understood } = parseFollowup(current, text, field));
+  } else if (mode === 'unit') {
     const r = applyUnit(current, text);
     fields = r.fields;
     answer = classifyYesNo(text);
@@ -57,11 +61,14 @@ app.post('/api/parse', (req, res) => {
   } else {
     fields = parsePromise(text);
   }
+  fields = withNotMentioned(fields); // keep "agent didn't say" in step with the values
   const hasAny = fields.amount != null || fields.rate != null || fields.emi != null;
   res.json({
     fields,
     answer,
     changed,
+    skipped,
+    understood,
     hasAny,
     unitUnclear: fields.rate != null && !fields.rateUnit,
     readback: readback(fields),

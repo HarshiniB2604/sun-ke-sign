@@ -1,7 +1,7 @@
 'use strict';
 // Turn what the borrower said ("pachaas hazaar ka loan, do pratishat mahina,
 // ek saal, sona girvi") into structured loan fields.
-const { tokenize } = require('./numbers');
+const { tokenize, normalize } = require('./numbers');
 const { WORDS: W } = require('./lexicon');
 
 const FIELDS = ['amount', 'rate', 'rateUnit', 'rateType', 'emi', 'tenureMonths', 'collateral', 'guarantor'];
@@ -249,4 +249,61 @@ function applyUnit(current, text) {
   return { fields: { ...emptyFields(), ...current, rateUnit: unit || (current && current.rateUnit) || null }, unit };
 }
 
-module.exports = { FIELDS, emptyFields, parsePromise, classifyYesNo, parseUnit, applyCorrection, applyUnit };
+// ---- Follow-up questions for missing fields ("Agent ne byaaj kitna bataya?")
+const FOLLOWUP_FIELDS = ['rate', 'emi', 'tenureMonths'];
+// Phrases meaning "I don't know / the agent didn't say / skip". Compared after normalize()
+// (nukta removed, chandrabindu → anusvara, lower case).
+const SKIP_PHRASES = [
+  'pata nahi', 'pata nahin', 'pata nai', 'pata nhi', 'nahi pata', 'nahin pata', 'maloom nahi', 'malum nahi', 'maalum nahi',
+  'nahi maloom', 'nahi malum', 'nahi bataya', 'nahin bataya', 'nahi batayi', 'nahi bola', 'kuch nahi bataya', 'skip', 'chhodo',
+  'chhodiye', 'chodo', 'chodiye', 'aage badho', 'aage chalo', 'dont know', 'don t know', 'not sure', 'no idea',
+  'पता नहीं', 'नहीं पता', 'मालूम नहीं', 'नहीं मालूम', 'नहीं बताया', 'नहीं बताई', 'नहीं बोला', 'छोडो', 'छोडिए', 'छोडिये', 'आगे बढो',
+];
+
+function isSkipAnswer(text) {
+  const n = ` ${normalize(text)} `;
+  if (SKIP_PHRASES.some((p) => n.includes(` ${p} `) || n.includes(` ${p}`))) return true;
+  // A bare "nahi" / "no" with no number also means the agent didn't say it.
+  const toks = tokenize(text);
+  return toks.length > 0 && toks.every((t) => isW(t, 'no') || isW(t, 'negation') || ['ji', 'जी'].includes(t.w));
+}
+
+// Keep the list of fields the user said the agent never mentioned in step with the values.
+function withNotMentioned(fields, add) {
+  const nm = new Set(Array.isArray(fields.notMentioned) ? fields.notMentioned.filter((k) => FOLLOWUP_FIELDS.includes(k)) : []);
+  if (add) nm.add(add);
+  for (const k of [...nm]) if (fields[k] != null) nm.delete(k);
+  return { ...fields, notMentioned: [...nm] };
+}
+
+/**
+ * Answer to one follow-up question about `field`.
+ * Returns { fields, skipped, understood }.
+ */
+function parseFollowup(current, text, field) {
+  const base = withNotMentioned({ ...emptyFields(), ...(current || {}) });
+  if (!FOLLOWUP_FIELDS.includes(field)) return { fields: base, skipped: false, understood: false };
+  const raw = tokenize(text);
+  const hasNum = raw.some(isNum);
+  if (!hasNum && isSkipAnswer(text)) {
+    return { fields: withNotMentioned(base, field), skipped: true, understood: true };
+  }
+  // Give the answer its context, so "2 mahina" after "byaaj kitna?" is a rate, not a duration.
+  const context = { rate: 'byaaj', emi: 'kisht', tenureMonths: '' }[field];
+  const { found, leftover } = extractFromTokens(tokenize(`${context} ${text}`), { correction: true });
+  const next = { ...base, ...found };
+  if (found.rate != null && found.rateUnit == null) next.rateUnit = base.rateUnit;
+  if (next[field] == null && leftover.length) {
+    const v = leftover[0].v;
+    if (field === 'rate' && v > 0 && v <= 100) { next.rate = v; next.rateUnit = parseUnit(text); }
+    if (field === 'emi' && v >= 50) next.emi = v;
+    if (field === 'tenureMonths' && v > 0 && v <= 600) next.tenureMonths = parseUnit(text) === 'year' ? Math.round(v * 12) : v;
+  }
+  const fields = withNotMentioned(next);
+  return { fields, skipped: false, understood: fields[field] != null };
+}
+
+module.exports = {
+  FIELDS, FOLLOWUP_FIELDS, emptyFields, parsePromise, classifyYesNo, parseUnit, applyCorrection, applyUnit,
+  parseFollowup, isSkipAnswer, withNotMentioned,
+};

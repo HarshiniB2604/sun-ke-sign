@@ -33,6 +33,10 @@ const M = {
   didntHear: { hi: 'माफ़ कीजिए, सुनाई नहीं दिया। एक बार फिर बोलिए।', roman: 'Maaf kijiye, sunai nahi diya. Ek baar phir boliye.' },
   noNumbers: { hi: 'मुझे कोई रकम या ब्याज समझ नहीं आया। एजेंट ने कितने का लोन और कितना ब्याज बताया?', roman: 'Mujhe koi rakam ya byaaj samajh nahi aaya. Agent ne kitne ka loan aur kitna byaaj bataya?' },
   askUnit: (rate) => ({ hi: `${pct(rate)} प्रतिशत ब्याज — हर महीने का या साल का?`, roman: `${pct(rate)}% byaaj — har mahine ya saal ka?` }),
+  askRate: { hi: 'एजेंट ने ब्याज कितना बताया? जैसे, दो प्रतिशत महीना। पता न हो तो बोलिए — पता नहीं।', roman: 'Agent ne byaaj kitna bataya? Jaise, 2 pratishat mahina. Pata na ho to boliye — "pata nahi".' },
+  askEmi: { hi: 'हर महीने की किस्त कितनी बताई? जैसे, पाँच हज़ार रुपये। पता न हो तो बोलिए — पता नहीं।', roman: 'Har mahine ki kisht kitni batayi? Jaise, 5,000 rupaye. Pata na ho to boliye — "pata nahi".' },
+  askTenure: { hi: 'लोन कितने समय के लिए बताया? जैसे, बारह महीने या एक साल। पता न हो तो बोलिए — पता नहीं।', roman: 'Loan kitne samay ke liye bataya? Jaise, 12 mahine ya ek saal. Pata na ho to boliye — "pata nahi".' },
+  notUnderstood: { hi: 'माफ़ कीजिए, समझ नहीं आया।', roman: 'Maaf kijiye, samajh nahi aaya.' },
   whatWrong: { hi: 'ठीक है। क्या गलत है? सही बात बोलिए, जैसे — नहीं, साठ हज़ार।', roman: 'Theek hai. Kya galat hai? Sahi baat boliye, jaise — "nahi, saath hazaar".' },
   sayYesNo: { hi: 'कृपया हाँ या नहीं बोलिए।', roman: 'Kripya "haan" ya "nahi" boliye.' },
   askDoc: { hi: 'धन्यवाद। अब लोन के कागज़ की फ़ोटो लीजिए, या फ़ाइल चुनिए।', roman: 'Dhanyavaad. Ab loan ke kaagaz ki photo lijiye, ya file chuniye.' },
@@ -52,12 +56,15 @@ function fieldParts(f) {
   const add = (h, r) => { hi.push(h); roman.push(r); };
   if (f.amount != null) add(`लोन ${inr(f.amount)} रुपये`, `Loan ₹${inr(f.amount)}`);
   else add('लोन की रकम नहीं बताई', 'Loan ki rakam nahi batayi');
+  const nm = Array.isArray(f.notMentioned) ? f.notMentioned : [];
   if (f.rate != null) {
     const r = ratePhrase(f.rate, f.rateUnit);
     add(`ब्याज ${r.hi}`, `Byaaj ${r.roman}`);
-  } else add('ब्याज नहीं बताया', 'Byaaj nahi bataya');
+  } else add('ब्याज: एजेंट ने नहीं बताया', 'Byaaj: agent ne nahi bataya');
   if (f.emi != null) add(`किस्त ${inr(f.emi)} रुपये`, `Kisht ₹${inr(f.emi)}`);
+  else if (nm.includes('emi')) add('किस्त: एजेंट ने नहीं बताई', 'Kisht: agent ne nahi batayi');
   if (f.tenureMonths != null) add(`समय ${pct(f.tenureMonths)} महीने`, `Samay ${pct(f.tenureMonths)} mahine`);
+  else if (nm.includes('tenureMonths')) add('समय: एजेंट ने नहीं बताया', 'Samay: agent ne nahi bataya');
   if (f.collateral) {
     const c = COLLATERAL[f.collateral] || COLLATERAL.other;
     add(f.collateral === 'none' ? c.hi : `गिरवी: ${c.hi}`, f.collateral === 'none' ? c.roman : `Girvi: ${c.roman}`);

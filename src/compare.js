@@ -30,12 +30,14 @@ function rateDisplay(f) {
 const collateralDisplay = (c) => (c ? (COLLATERAL[c] || COLLATERAL.other).roman : null);
 const guarantorDisplay = (g) => (g == null ? null : g ? 'Chahiye' : 'Nahi chahiye');
 
-function row(key, promise, paper, status, speech) {
-  return { key, label: LABELS[key], promise, paper, status, severity: SEVERITY[key], speech: speech || null };
+function row(key, promise, paper, status, speech, extra = {}) {
+  return { key, label: LABELS[key], promise, paper, status, severity: SEVERITY[key], speech: speech || null, ...extra };
 }
+const NOT_SAID = 'Agent ne nahi bataya';
 
 function compareFields(pr, pa, cPr, cPa) {
   const rows = [];
+  const notSaid = (k) => Array.isArray(pr.notMentioned) && pr.notMentioned.includes(k);
 
   // Interest rate — compared as yearly rate.
   {
@@ -58,7 +60,17 @@ function compareFields(pr, pa, cPr, cPa) {
         }
       }
     }
-    rows.push(row('rate', rateDisplay(pr), rateDisplay(pa), status, speech));
+    if (pr.rate == null) {
+      // The agent never mentioned the interest: a warning sign in itself.
+      const q = pa.rate != null ? ratePhrase(pa.rate, pa.rateUnit) : null;
+      speech = {
+        hi: `एजेंट ने ब्याज बताया ही नहीं। यह अपने आप में खतरे की बात है।${q ? ` कागज़ में ${q.hi} लिखा है।` : ''}`,
+        roman: `Agent ne byaaj bataya hi nahi. Yeh apne aap mein khatre ki baat hai.${q ? ` Kaagaz mein ${q.roman} likha hai.` : ''}`,
+      };
+      rows.push(row('rate', NOT_SAID, rateDisplay(pa), 'orange', speech, { warning: true, badge: { hi: '⚠ एजेंट ने नहीं बताया', roman: 'Agent did not say' } }));
+    } else {
+      rows.push(row('rate', rateDisplay(pr), rateDisplay(pa), status, speech));
+    }
   }
 
   // Loan amount.
@@ -94,7 +106,7 @@ function compareFields(pr, pa, cPr, cPa) {
       }
     }
     const tag = (c) => (c.emiSource && c.emiSource !== 'given' ? ' (hisaab se)' : '');
-    rows.push(row('emi', a != null ? money(a) + tag(cPr) : null, b != null ? money(b) + tag(cPa) : null, status, speech));
+    rows.push(row('emi', a != null ? money(a) + tag(cPr) : notSaid('emi') ? NOT_SAID : null, b != null ? money(b) + tag(cPa) : null, status, speech));
   }
 
   // Duration.
@@ -111,7 +123,7 @@ function compareFields(pr, pa, cPr, cPa) {
       }
     }
     const m = (v) => (v == null ? null : `${pct(v)} mahine`);
-    rows.push(row('tenure', m(pr.tenureMonths), m(pa.tenureMonths), status, speech));
+    rows.push(row('tenure', m(pr.tenureMonths) || (notSaid('tenureMonths') ? NOT_SAID : null), m(pa.tenureMonths), status, speech));
   }
 
   // Total repayment (calculated).
@@ -217,12 +229,14 @@ function analyze(promise, paper) {
   }
 
   const reds = rows.filter((r) => r.status === 'red').sort((a, b) => b.severity - a.severity);
-  const oranges = rows.filter((r) => r.status === 'orange');
+  const warnings = rows.filter((r) => r.warning); // e.g. the agent never mentioned the interest
+  const attention = [...reds, ...warnings].sort((a, b) => b.severity - a.severity);
+  const oranges = rows.filter((r) => r.status === 'orange' && !r.warning);
   const script = [];
 
-  if (reds.length) {
+  if (attention.length) {
     script.push({ hi: 'ध्यान दीजिए।', roman: 'Dhyaan dijiye.' });
-    reds.forEach((r) => script.push({ ...r.speech, key: r.key }));
+    attention.forEach((r) => script.push({ ...r.speech, key: r.key }));
   }
   if (oranges.length) {
     script.push({
@@ -237,10 +251,18 @@ function analyze(promise, paper) {
 
   const sumHi = [];
   const sumRo = [];
-  if (reds.length) {
+  if (reds.length === 1) {
+    sumHi.push('कुल मिलाकर, 1 बात एजेंट की बात से मेल नहीं खाती।');
+    sumRo.push('Kul milaakar, 1 baat agent ki baat se mel nahi khaati.');
+  } else if (reds.length > 1) {
     sumHi.push(`कुल मिलाकर, ${reds.length} बातें एजेंट की बात से मेल नहीं खातीं।`);
     sumRo.push(`Kul milaakar, ${reds.length} baatein agent ki baat se mel nahi khaatin.`);
-  } else {
+  }
+  if (warnings.length) {
+    sumHi.push('एजेंट ने ब्याज नहीं बताया, इसलिए ब्याज का मिलान नहीं हो सका।');
+    sumRo.push('Agent ne byaaj nahi bataya, isliye byaaj ka milaan nahi ho saka.');
+  }
+  if (!reds.length && !warnings.length) {
     sumHi.push('एजेंट की बताई बातें कागज़ से मेल खाती हैं।');
     sumRo.push('Agent ki batayi baatein kaagaz se mel khaati hain.');
   }
@@ -262,7 +284,7 @@ function analyze(promise, paper) {
     flags,
     summary,
     script,
-    counts: { red: reds.length, orange: oranges.length, green: rows.length - reds.length - oranges.length, flags: flags.length },
+    counts: { red: reds.length, orange: oranges.length + warnings.length, green: rows.length - reds.length - oranges.length - warnings.length, flags: flags.length, warnings: warnings.length },
     calc: { promise: cPr, paper: cPa },
   };
 }
