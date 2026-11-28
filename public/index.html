@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1d3557">
+  <title>Sun ke Sign — सुन के साइन</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="brand-hi">सुन के साइन</span><span class="brand-en">Sun ke Sign</span></div>
+    <div id="notes" class="notes" aria-live="polite"></div>
+  </header>
+
+  <main>
+    <section class="prompt" aria-live="polite">
+      <p id="promptHi" class="hi">माइक दबाइए और शुरू कीजिए।</p>
+      <p id="promptRoman" class="roman">Mic dabaiye aur shuru kijiye.</p>
+    </section>
+
+    <!-- Step 1: voice -->
+    <section id="stageVoice" class="stage">
+      <button id="mic" class="mic" type="button" aria-label="Bolne ke liye dabaiye">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 0 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6-3.5a.9.9 0 1 0-1.8 0 4.2 4.2 0 0 1-8.4 0 .9.9 0 1 0-1.8 0 6 6 0 0 0 5.1 5.9V20H8.8a.9.9 0 1 0 0 1.8h6.4a.9.9 0 1 0 0-1.8h-2.3v-2.6a6 6 0 0 0 5.1-5.9Z"/></svg>
+      </button>
+      <p id="micHint" class="mic-hint">दबाइए · Dabaiye</p>
+      <p id="heard" class="heard" hidden></p>
+
+      <div id="quick" class="quick" hidden></div>
+
+      <details id="typeBox" class="type-box">
+        <summary>बोल नहीं पा रहे? यहाँ लिखिए · Type instead</summary>
+        <form id="typeForm" autocomplete="off">
+          <input id="typeInput" type="text" placeholder="जैसे: 50 हज़ार का लोन, 2% महीना" aria-label="Yahan likhiye">
+          <button type="submit">भेजिए</button>
+        </form>
+      </details>
+
+      <button id="demoBtn" class="link-btn" type="button">▶ डेमो चलाइए · Run demo</button>
+    </section>
+
+    <!-- What we understood from the agent's promise -->
+    <section id="promiseCard" class="card" hidden>
+      <h2>एजेंट ने कहा · <span>Agent's promise</span></h2>
+      <div id="promiseFields" class="fields"></div>
+    </section>
+
+    <!-- Step 2: document -->
+    <section id="stageDoc" class="stage" hidden>
+      <label class="big-btn" for="fileCamera">📷 कागज़ की फ़ोटो लीजिए<small>Take a photo of the paper</small></label>
+      <input id="fileCamera" type="file" accept="image/*" capture="environment" hidden>
+      <label class="btn" for="fileAny">📄 फ़ाइल चुनिए (फ़ोटो / PDF)</label>
+      <input id="fileAny" type="file" accept="image/*,application/pdf" hidden>
+      <button id="demoDocBtn" class="btn secondary" type="button">🧪 डेमो कागज़ इस्तेमाल करें · Use demo paper</button>
+      <a class="small-link" href="/demo/agreement.svg" target="_blank" rel="noopener">डेमो कागज़ देखिए · View demo paper</a>
+      <img id="docPreview" class="doc-preview" alt="Loan document preview" hidden>
+      <div id="docProgress" class="progress" role="status" aria-live="polite" hidden>
+        <div class="spinner" aria-hidden="true"></div>
+        <div class="progress-text">
+          <strong>कागज़ पढ़ रहा हूँ… <span id="docElapsed">0</span> सेकंड</strong>
+          <small>Reading the paper… usually about 10 seconds, longer if the service is busy</small>
+          <div class="bar"><span></span></div>
+        </div>
+      </div>
+      <button id="retryDocBtn" class="big-btn" type="button" hidden>🔄 फिर से कोशिश करें<small>Try again with the same paper</small></button>
+    </section>
+
+    <!-- Step 3: result -->
+    <section id="stageResult" hidden>
+      <div id="sourceBanner" class="demo-banner" hidden></div>
+
+      <div class="hero">
+        <div class="hero-box" id="heroPaper">
+          <span class="hero-label">कागज़ का असली सालाना ब्याज<small>Real yearly rate on paper (with fees)</small></span>
+          <span class="hero-num" id="heroPaperNum">—</span>
+        </div>
+        <div class="hero-box" id="heroPromise">
+          <span class="hero-label">एजेंट की बात से<small>From the agent's promise</small></span>
+          <span class="hero-num" id="heroPromiseNum">—</span>
+        </div>
+        <div class="hero-box wide" id="heroTotal">
+          <span class="hero-label">कागज़ के हिसाब से कुल चुकाना<small>Total you pay as per paper</small></span>
+          <span class="hero-num" id="heroTotalNum">—</span>
+        </div>
+      </div>
+
+      <div class="legend">
+        <span class="dot green"></span>मेल खाता है
+        <span class="dot orange"></span>साफ़ नहीं
+        <span class="dot red"></span>मेल नहीं खाता
+      </div>
+
+      <div id="rows" class="rows"></div>
+
+      <div id="flagsWrap" hidden>
+        <h2 class="section-title">⚠ खतरनाक शर्तें · <span>Risky clauses</span></h2>
+        <ul id="flags" class="flags"></ul>
+      </div>
+
+      <details class="working">
+        <summary>🧮 हिसाब देखिए · Show the working</summary>
+        <div class="working-cols">
+          <div><h3>एजेंट की बात · Promise</h3><ol id="workPromise"></ol></div>
+          <div><h3>कागज़ · Paper</h3><ol id="workPaper"></ol></div>
+        </div>
+      </details>
+
+      <div class="summary"><p id="summaryHi" class="hi"></p><p id="summaryRoman" class="roman"></p></div>
+
+      <div class="actions">
+        <button id="replayBtn" class="big-btn" type="button">🔁 फिर से सुनिए<small>Replay</small></button>
+        <button id="restartBtn" class="btn secondary" type="button">नया चेक · New check</button>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    यह ऐप सिर्फ़ जानकारी देता है। साइन करना है या नहीं, यह फ़ैसला आपका है।<br>
+    <span>This app only gives information. Whether to sign is your decision.</span>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
