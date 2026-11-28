@@ -1,0 +1,10 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    # .env is optional: the app runs in demo mode without it.
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped
